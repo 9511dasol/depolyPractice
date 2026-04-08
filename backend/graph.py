@@ -12,10 +12,12 @@ embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
 if VECTOR_DB_URL:
     from langchain_postgres import PGVector
 
+    ASYNC_VECTOR_DB_URL = VECTOR_DB_URL.replace("postgresql://", "postgresql+asyncpg://")
     vectorstore = PGVector(
-        connection=VECTOR_DB_URL,
+        connection=ASYNC_VECTOR_DB_URL,
         embeddings=embeddings,
         collection_name="ai_chatbot",
+        async_mode=True,
     )
 else:
     from langchain_chroma import Chroma
@@ -44,28 +46,19 @@ if not DATABASE_URL:
 
 graph = None
 
+
 async def init_graph():
     global graph
     from psycopg import AsyncConnection
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
-    conn = None
-    try:
-        conn = await AsyncConnection.connect(
-            DATABASE_URL,
-            autocommit=True,
-            connect_timeout=20,
-        )
-        checkpointer = AsyncPostgresSaver(conn)
-        await checkpointer.setup()
+    conn = await AsyncConnection.connect(DATABASE_URL, autocommit=True)
+    checkpointer = AsyncPostgresSaver(conn)
+    await checkpointer.setup()
 
-        graph = create_agent(
-            model=llm,
-            tools=[retriever_tool],
-            checkpointer=checkpointer,
-        )
-        return conn
-    except Exception:
-        if conn is not None:
-            await conn.close()
-        raise
+    graph = create_agent(
+        model=llm,
+        tools=[retriever_tool],
+        checkpointer=checkpointer,
+    )
+    return conn

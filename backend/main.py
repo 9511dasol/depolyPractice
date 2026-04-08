@@ -1,4 +1,4 @@
-import logging
+import os
 
 from dotenv import load_dotenv
 
@@ -18,26 +18,14 @@ from database import Base, engine, get_db
 from models import Conversation
 import graph as graph_module
 
-logger = logging.getLogger(__name__)
-
 
 @asynccontextmanager
 async def lifespan(app):
-    """DB/그래프 초기화 실패 시에도 서버는 띄워 /health 가 통과하도록 한다."""
-    pg_conn = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        pg_conn = await graph_module.init_graph()
-    except Exception:
-        logger.exception(
-            "DB 또는 LangGraph 초기화 실패. /health 는 동작하지만 채팅 API는 503 일 수 있습니다."
-        )
-    try:
-        yield
-    finally:
-        if pg_conn is not None:
-            await pg_conn.close()
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    pg_conn = await graph_module.init_graph()
+    yield
+    await pg_conn.close()
 
 
 app = FastAPI(lifespan=lifespan)
