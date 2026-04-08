@@ -49,13 +49,23 @@ async def init_graph():
     from psycopg import AsyncConnection
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
-    conn = await AsyncConnection.connect(DATABASE_URL, autocommit=True)
-    checkpointer = AsyncPostgresSaver(conn)
-    await checkpointer.setup()
+    conn = None
+    try:
+        conn = await AsyncConnection.connect(
+            DATABASE_URL,
+            autocommit=True,
+            connect_timeout=20,
+        )
+        checkpointer = AsyncPostgresSaver(conn)
+        await checkpointer.setup()
 
-    graph = create_agent(
-        model=llm,
-        tools=[retriever_tool],
-        checkpointer=checkpointer,
-    )
-    return conn
+        graph = create_agent(
+            model=llm,
+            tools=[retriever_tool],
+            checkpointer=checkpointer,
+        )
+        return conn
+    except Exception:
+        if conn is not None:
+            await conn.close()
+        raise
